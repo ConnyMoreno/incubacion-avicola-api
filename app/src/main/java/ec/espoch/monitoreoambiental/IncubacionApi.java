@@ -58,6 +58,15 @@ final class IncubacionApi implements AutoCloseable {
 
     void save(JSONObject body, Result callback) { request("guardar_configuracion", "", body, callback); }
 
+    void resetCycle(Result callback) {
+        try {
+            JSONObject body = new JSONObject().put("id_incubadora", incubadora);
+            request("reiniciar_incubacion", "", body, callback);
+        } catch (Exception e) {
+            callback.done(null, "No se pudo preparar el reinicio de la incubación.");
+        }
+    }
+
     void recordReading(float temperature, float humidity, boolean power, Result callback) {
         try {
             JSONObject body = new JSONObject().put("id_incubadora", incubadora)

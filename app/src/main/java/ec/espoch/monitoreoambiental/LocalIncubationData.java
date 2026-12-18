@@ -2,6 +2,8 @@ package ec.espoch.monitoreoambiental;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import android.os.Handler;
+import android.os.Looper;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -22,6 +24,16 @@ final class LocalIncubationData implements AutoCloseable {
     private final List<String> remoteEvents = new ArrayList<>();
     private Double averageTemperature, averageHumidity;
     private boolean errorShown;
+    private boolean refreshing;
+    private boolean running;
+    private final Handler polling = new Handler(Looper.getMainLooper());
+    private final Runnable pollTask = new Runnable() {
+        @Override public void run() {
+            if (!running) return;
+            refresh();
+            polling.postDelayed(this, 30_000L);
+        }
+    };
 
     LocalIncubationData(MainActivity app) {
         this.app = app;
@@ -29,11 +41,22 @@ final class LocalIncubationData implements AutoCloseable {
         this.stages = app.fallbackStages();
     }
 
-    void start() { refresh(); }
-    void stop() { }
+    void start() {
+        if (running) return;
+        running = true;
+        polling.removeCallbacks(pollTask);
+        pollTask.run();
+    }
+    void stop() {
+        running = false;
+        polling.removeCallbacks(pollTask);
+    }
 
     void refresh() {
+        if (refreshing) return;
+        refreshing = true;
         api.state((json, error) -> {
+            refreshing = false;
             if (error != null) { onError(error); return; }
             connected = true;
             errorShown = false;
@@ -70,12 +93,14 @@ final class LocalIncubationData implements AutoCloseable {
             app.save();
         }
 
+        app.applyStage();
         JSONObject reading = json.optJSONObject("lectura");
         hasReading = reading != null;
         if (reading != null) {
             app.temp = (float) reading.optDouble("temperatura", app.temp);
             app.hum = (float) reading.optDouble("humedad", app.hum);
             app.power = flag(reading, "energia_disponible", true);
+            app.onRemoteReading();
         }
 
         remoteEvents.clear();
@@ -193,6 +218,17 @@ final class LocalIncubationData implements AutoCloseable {
     void recordReading(float temperature, float humidity, boolean power) {
         api.recordReading(temperature, humidity, power, (json, error) -> {
             if (error != null) { onError(error); return; }
+            refresh();
+        });
+    }
+
+    void resetCycle() {
+        api.resetCycle((json, error) -> {
+            if (error != null) { onError(error); return; }
+            app.tempOutOfRange = false;
+            app.humidityOutOfRange = false;
+            app.events.clear();
+            app.toast("Nueva incubación iniciada desde el día 1.");
             refresh();
         });
     }

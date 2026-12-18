@@ -20,6 +20,7 @@ import java.util.function.Consumer;
 public class MainActivity extends Activity {
     enum Screen { HOME, HISTORY, PROCESS, SETTINGS, ALERTS }
     enum Kind { INTERNET, TEMP, HUMIDITY, POWER }
+    static final float TEMP_MIN=36.2f, TEMP_MAX=38.2f;
     final int BG=0xFFFFF5EB, WHITE=0xFFFFFFFF, DARK=0xFF171B17, GRAY=0xFF747B72;
     final int PALE_GREEN=0xFFE7F6D9, PEACH=0xFFFFF0E0;
     final int TEAL=0xFFFF7900, RED=0xFFFF5227, BLUE=0xFF168A0B, GREEN=0xFF168A0B;
@@ -36,6 +37,7 @@ public class MainActivity extends Activity {
     long startDate;
     boolean power=true, online=true, all=true, aInternet=true, aTemp=true, aHum=true, aPower=true;
     boolean appNote=true, phoneNote=true, sound=false;
+    boolean tempOutOfRange=false, humidityOutOfRange=false;
     EditText tminInput,tmaxInput,hminInput,hmaxInput;
 String period = "Semana";
 
@@ -102,7 +104,7 @@ String period = "Semana";
     org.json.JSONObject selectedStage(){org.json.JSONArray rows=stageData();for(int i=0;i<rows.length();i++){org.json.JSONObject row=rows.optJSONObject(i);if(day()>=row.optInt("dia_inicio")&&day()<=row.optInt("dia_fin"))return row;}return null;}
     float targetTemp(){org.json.JSONObject row=selectedStage();return row==null?37.2f:(float)row.optDouble("temperatura_objetivo",37.8);}
     float targetHum(){org.json.JSONObject row=selectedStage();return row==null?82.5f:(float)((row.optDouble("humedad_minima",80)+row.optDouble("humedad_maxima",85))/2);}
-    void applyStage(){org.json.JSONObject row=selectedStage();float tt=data==null?.5f:data.tempTolerance,ht=data==null?5:data.humTolerance;tMin=targetTemp()-tt;tMax=targetTemp()+tt;float lo=row==null?80:(float)row.optDouble("humedad_minima",55),hi=row==null?85:(float)row.optDouble("humedad_maxima",55);hMin=lo==hi?Math.max(0,lo-ht):lo;hMax=lo==hi?Math.min(100,hi+ht):hi;}
+    void applyStage(){org.json.JSONObject row=selectedStage();float ht=data==null?5:data.humTolerance;tMin=TEMP_MIN;tMax=TEMP_MAX;float lo=row==null?80:(float)row.optDouble("humedad_minima",55),hi=row==null?85:(float)row.optDouble("humedad_maxima",55);hMin=lo==hi?Math.max(0,lo-ht):lo;hMax=lo==hi?Math.min(100,hi+ht):hi;}
     String n(double v){return Math.abs(v-Math.rint(v))<.001?String.format(Locale.US,"%.0f",v):String.format(Locale.US,"%.1f",v);}
     String band(float a,float b,String unit){return n(a)+" – "+n(b)+unit;}
     String stageName(){if(!cycle())return "Sin ciclo activo";org.json.JSONObject row=selectedStage();return row!=null?row.optString("nombre","Desarrollo embrionario"):day()<=23?"Observación de nacimiento":"Ciclo extendido";}
@@ -126,7 +128,7 @@ String period = "Semana";
     void process(){
         add(segments("Parámetros por días","Etapas",processStages,()->{processStages=false;render();},()->{processStages=true;render();}));
         if(!processStages)add(parameterTable());else{
-            String[][] timeline={{"1 – 17","Desarrollo embrionario","Monitoreo diario de temperatura y humedad."},{"18 – 19","Preparación para el nacimiento","Preparar el nacimiento y revisar los huevos según el protocolo del equipo."},{"20 – 21","Eclosión","Observar el nacimiento y mantener los pollitos hasta que se sequen."},{"22 – 23","Observación final","Seguimiento de los huevos que todavía no han eclosionado."}};
+            String[][] timeline={{"1 – 6","Desarrollo inicial","Monitoreo diario de temperatura y humedad."},{"7 – 12","Desarrollo embrionario","Continuar el monitoreo de temperatura y humedad."},{"13 – 17","Desarrollo avanzado","Revisar los parámetros y preparar el nacimiento."},{"18 – 19","Preparación para el nacimiento","Elevar la humedad y preparar el nacimiento según el protocolo."},{"20 – 21","Eclosión","Observar el nacimiento y mantener los pollitos hasta que se sequen."}};
             for(int i=0;i<timeline.length;i++){LinearLayout c=card();LinearLayout r=row();r.setGravity(Gravity.CENTER_VERTICAL);TextView badge=txt(String.valueOf(i+1),17,GREEN,true);badge.setGravity(Gravity.CENTER);badge.setBackground(round(PALE_GREEN,24));r.addView(badge,new LinearLayout.LayoutParams(dp(36),dp(36)));LinearLayout text=col();text.setPadding(dp(10),0,0,0);text.addView(txt(timeline[i][1],16,DARK,true));text.addView(txt("Días "+timeline[i][0],12,TEAL,true),margin(-1,3,0,0));r.addView(text,new LinearLayout.LayoutParams(0,-2,1));c.addView(r);c.addView(txt(timeline[i][2],13,GRAY,false),margin(-1,10,0,0));add(c);}
         }
         LinearLayout note=row();note.setPadding(dp(15),dp(16),dp(15),dp(16));note.setGravity(Gravity.TOP);note.setBackground(round(PEACH,18));note.addView(image(R.drawable.ic_info,TEAL),new LinearLayout.LayoutParams(dp(28),dp(28)));TextView message=txt("Los parámetros se actualizan automáticamente según el día del proceso.",14,DARK,false);message.setPadding(dp(10),0,0,0);note.addView(message,new LinearLayout.LayoutParams(0,-2,1));add(note);
@@ -136,7 +138,7 @@ String period = "Semana";
         LinearLayout table=card();table.setPadding(0,0,0,0);if(compact){table.setElevation(0);table.setBackground(round(WHITE,11,0xFFEDEBE8,dp(1)));}table.setClipToOutline(true);LinearLayout head=row();head.setPadding(dp(compact?5:9),dp(compact?7:12),dp(compact?5:9),dp(compact?7:12));head.setBackgroundColor(compact?0xFFF1EFF8:PALE_GREEN);String[] titles=compact?new String[]{"Rango de días","Temperatura (°C)","Humedad (%)"}:new String[]{"Días","Temperatura\n(°C)","Humedad\n(%)"};float[] weights={.95f,1.35f,1.15f};for(int i=0;i<3;i++){TextView label=txt(titles[i],compact?9:12,DARK,true);label.setGravity(Gravity.CENTER);head.addView(label,new LinearLayout.LayoutParams(0,-2,weights[i]));}table.addView(head);
         org.json.JSONArray rows=stageData();for(int i=0;i<rows.length();i++){org.json.JSONObject row=rows.optJSONObject(i);boolean selected=cycle()&&day()>=row.optInt("dia_inicio")&&day()<=row.optInt("dia_fin");LinearLayout line=row();line.setPadding(dp(compact?5:8),dp(compact?7:13),dp(compact?5:8),dp(compact?7:13));line.setGravity(Gravity.CENTER_VERTICAL);if(selected)line.setBackground(round(compact?PEACH:0xFFF1FBE9,compact?8:0));
             LinearLayout days=row();days.setGravity(Gravity.CENTER);if(!compact)days.addView(image(R.drawable.ic_calendar,TEAL),new LinearLayout.LayoutParams(dp(18),dp(22)));TextView text=txt((compact?"Días ":"")+(row.optInt("dia_inicio")==row.optInt("dia_fin")?row.optString("dia_inicio"):row.optString("dia_inicio")+" – "+row.optString("dia_fin")),compact?11:13,DARK,true);text.setPadding(dp(compact?0:6),0,0,0);days.addView(text);line.addView(days,new LinearLayout.LayoutParams(0,-2,weights[0]));
-            double t=row.optDouble("temperatura_objetivo"),lo=row.optDouble("humedad_minima"),hi=row.optDouble("humedad_maxima");float tt=data==null?.5f:data.tempTolerance,ht=data==null?5:data.humTolerance;String[] values={band((float)t-tt,(float)t+tt,""),band((float)(lo==hi?Math.max(0,lo-ht):lo),(float)(lo==hi?Math.min(100,hi+ht):hi),"")};for(int j=0;j<2;j++){TextView v=txt(values[j],compact?10:12,DARK,false);v.setGravity(Gravity.CENTER);line.addView(v,new LinearLayout.LayoutParams(0,-2,weights[j+1]));}table.addView(line);if(i<rows.length()-1)table.addView(rule(),new LinearLayout.LayoutParams(-1,dp(1)));}
+            double lo=row.optDouble("humedad_minima"),hi=row.optDouble("humedad_maxima");float ht=data==null?5:data.humTolerance;String[] values={band(TEMP_MIN,TEMP_MAX,""),band((float)(lo==hi?Math.max(0,lo-ht):lo),(float)(lo==hi?Math.min(100,hi+ht):hi),"")};for(int j=0;j<2;j++){TextView v=txt(values[j],compact?10:12,DARK,false);v.setGravity(Gravity.CENTER);line.addView(v,new LinearLayout.LayoutParams(0,-2,weights[j+1]));}table.addView(line);if(i<rows.length()-1)table.addView(rule(),new LinearLayout.LayoutParams(-1,dp(1)));}
         return table;
     }
     float[] historyValues(boolean temperature){return data==null?new float[0]:data.values(temperature);}
@@ -160,9 +162,18 @@ String period = "Semana";
     View alertsControl(){LinearLayout c=card();c.setOrientation(LinearLayout.HORIZONTAL);c.setGravity(Gravity.CENTER_VERTICAL);c.setPadding(dp(11),dp(12),dp(11),dp(12));c.addView(image(R.drawable.ic_notifications,RED),new LinearLayout.LayoutParams(dp(28),dp(34)));LinearLayout labels=col();labels.setPadding(dp(9),0,dp(7),0);labels.addView(txt("Activar alertas",15,DARK,true));labels.addView(txt("Recibe notificaciones cuando los valores salgan del rango establecido",10,0xFF3D487D,false),margin(-1,2,0,0));c.addView(labels,new LinearLayout.LayoutParams(0,-2,1));c.addView(makeSwitch(all,value->{all=value;save();}));return c;}
     void settings(){
         LinearLayout cycle=card();cycle.setPadding(dp(12),dp(12),dp(12),dp(12));cycle.addView(cardTitle(R.drawable.ic_calendar,"Proceso de incubación"));cycle.addView(txt("Fecha de inicio",12,DARK,false),margin(-1,7,0,0));LinearLayout date=row();date.setPadding(dp(10),dp(7),dp(10),dp(7));date.setGravity(Gravity.CENTER_VERTICAL);date.setBackground(round(WHITE,10,0xFFDDE0D9,dp(1)));date.addView(image(R.drawable.ic_calendar,DARK),new LinearLayout.LayoutParams(dp(19),dp(22)));TextView dateText=txt(new SimpleDateFormat("dd/MM/yyyy",Locale.US).format(new Date(startDate)),14,DARK,false);dateText.setPadding(dp(8),0,0,0);date.addView(dateText,new LinearLayout.LayoutParams(0,-2,1));date.addView(txt("⌄",19,DARK,false));date.setOnClickListener(v->pickDate());cycle.addView(date,margin(-1,5,0,0));LinearLayout dayInfo=row();dayInfo.setGravity(Gravity.CENTER_VERTICAL);dayInfo.setPadding(dp(8),dp(5),dp(8),dp(5));dayInfo.setBackground(round(PEACH,10));dayInfo.addView(image(R.drawable.ic_info,TEAL),new LinearLayout.LayoutParams(dp(18),dp(18)));TextView current=txt("Día actual: "+day()+" de 21",12,DARK,true);current.setPadding(dp(7),0,0,0);dayInfo.addView(current);cycle.addView(dayInfo,margin(-1,7,0,0));add(cycle);
-        LinearLayout parameters=card();parameters.setPadding(dp(10),dp(12),dp(10),dp(10));LinearLayout heading=row();heading.setGravity(Gravity.TOP);heading.addView(image(R.drawable.ic_target,TEAL),new LinearLayout.LayoutParams(dp(32),dp(34)));LinearLayout labels=col();labels.setPadding(dp(8),0,0,0);labels.addView(txt("Parámetros por etapa",16,DARK,true));labels.addView(txt("Valores de referencia para cada etapa de la incubación",11,0xFF33447A,false),margin(-1,2,0,0));heading.addView(labels,new LinearLayout.LayoutParams(0,-2,1));parameters.addView(heading);parameters.addView(parameterTable(true),margin(-1,8,0,0));add(parameters);
-        LinearLayout notifications=card();notifications.setPadding(dp(12),dp(12),dp(12),dp(12));notifications.addView(cardTitle(R.drawable.ic_gear,"Notificaciones",GRAY));notifications.addView(notificationRow(R.drawable.ic_moon,"Notificación en la app",0xFF8554FF,0xFFF0E7FF,appNote,value->appNote=value),margin(-1,5,0,0));notifications.addView(notificationRow(R.drawable.ic_notifications,"Alerta sonora",0xFF2784FF,0xFFE7F2FF,sound,value->sound=value));add(notifications);
+        TextView reset=button("Reiniciar incubación",()->confirmResetCycle());reset.setTextColor(0xFFB3261E);add(reset);
+        LinearLayout parameters=card();parameters.setPadding(dp(10),dp(12),dp(10),dp(10));LinearLayout heading=row();heading.setGravity(Gravity.TOP);heading.addView(image(R.drawable.ic_target,TEAL),new LinearLayout.LayoutParams(dp(32),dp(34)));LinearLayout labels=col();labels.setPadding(dp(8),0,0,0);labels.addView(txt("Parámetros por etapa",16,DARK,true));labels.addView(txt("Temperatura permitida: 36,2–38,2 °C",11,0xFF33447A,false),margin(-1,2,0,0));heading.addView(labels,new LinearLayout.LayoutParams(0,-2,1));parameters.addView(heading);parameters.addView(parameterTable(true),margin(-1,8,0,0));add(parameters);
+        LinearLayout notifications=card();notifications.setPadding(dp(12),dp(12),dp(12),dp(12));notifications.addView(cardTitle(R.drawable.ic_gear,"Notificaciones",GRAY));notifications.addView(notificationRow(R.drawable.ic_moon,"Notificación en la app",0xFF8554FF,0xFFF0E7FF,appNote,value->{appNote=value;save();}),margin(-1,5,0,0));notifications.addView(notificationRow(R.drawable.ic_notifications,"Notificación en el teléfono",0xFF2784FF,0xFFE7F2FF,phoneNote,value->{phoneNote=value;if(value)askPermission();save();}),margin(-1,5,0,0));notifications.addView(notificationRow(R.drawable.ic_notifications,"Alerta sonora",0xFF2784FF,0xFFE7F2FF,sound,value->{sound=value;save();}));add(notifications);
         LinearLayout save=row();save.setGravity(Gravity.CENTER);save.setPadding(dp(10),dp(14),dp(10),dp(14));save.setBackground(round(TEAL,15));save.addView(image(R.drawable.ic_save,WHITE),new LinearLayout.LayoutParams(dp(21),dp(23)));TextView text=txt("Guardar configuración",14,WHITE,true);text.setPadding(dp(9),0,0,0);save.addView(text);save.setContentDescription("Guardar configuración");save.setOnClickListener(v->{if(data!=null)data.saveConfiguration();else{save();toast("Configuración guardada.");}});add(save);
+    }
+    void confirmResetCycle(){
+        if(data==null){toast("No se pudo conectar con la API.");return;}
+        new AlertDialog.Builder(this).setTitle("Reiniciar incubación")
+                .setMessage("Se cerrará la incubación actual y comenzará una nueva desde el día 1. ¿Continuar?")
+                .setNegativeButton("Cancelar",null)
+                .setPositiveButton("Reiniciar",(dialog,which)->data.resetCycle())
+                .show();
     }
     View notificationRow(int icon,String title,int color,int background,boolean checked,Consumer<Boolean> change){LinearLayout r=row();r.setGravity(Gravity.CENTER_VERTICAL);ImageView image=image(icon,color);image.setPadding(dp(3),dp(3),dp(3),dp(3));image.setBackground(round(background,20));r.addView(image,new LinearLayout.LayoutParams(dp(25),dp(25)));TextView label=txt(title,13,DARK,false);label.setPadding(dp(8),0,dp(6),0);r.addView(label,new LinearLayout.LayoutParams(0,-2,1));Switch toggle=makeSwitch(checked,change);toggle.setContentDescription(title);r.addView(toggle);return r;}
     View cardTitle(int icon,String title){return cardTitle(icon,title,TEAL);}
@@ -178,11 +189,12 @@ String period = "Semana";
     void alerts() {
         LinearLayout master=card(); master.addView(toggle("Activar alertas","Control general",all,v->{all=v;save();})); add(master);
         add(alertCard("Sin conexión a internet","Detecta la conexión de este teléfono",aInternet,0xFF4176C5,v->{aInternet=v;save();}));
-        add(alertCard("Temperatura baja","Cuando baje del mínimo configurado",aTemp,RED,v->{aTemp=v;save();}));
-        add(alertCard("Humedad baja","Cuando baje del mínimo configurado",aHum,BLUE,v->{aHum=v;save();}));
+        add(alertCard("Temperatura fuera de rango","Aviso si baja de 36,2 °C o supera 38,2 °C",aTemp,RED,v->{aTemp=v;save();}));
+        add(alertCard("Humedad fuera de rango","Cuando esté fuera del intervalo de la etapa",aHum,BLUE,v->{aHum=v;save();}));
         add(alertCard("Corte de energía","El controlador debe reportar la pérdida de alimentación",aPower,0xFFDA9A25,v->{aPower=v;save();}));
         LinearLayout demo=card(); demo.addView(txt("Probar alertas (modo demostración)",16,DARK,true));
-        demo.addView(button("Probar temperatura baja",()->updateSensorData(tMin-1,hum,power)));
+        demo.addView(button("Probar temperatura baja",()->updateSensorData(TEMP_MIN-1,hum,power)));
+        demo.addView(button("Probar temperatura alta",()->updateSensorData(TEMP_MAX+1,hum,power)),margin(-1,7,0,0));
         demo.addView(button("Probar humedad baja",()->updateSensorData(temp,hMin-1,power)),margin(-1,7,0,0));
         demo.addView(button("Probar corte de energía",()->updateSensorData(temp,hum,false)),margin(-1,7,0,0));
         demo.addView(button("Restaurar valores de demostración",()->updateSensorData(targetTemp(),targetHum(),true)),margin(-1,7,0,0)); add(demo);
@@ -200,12 +212,24 @@ String period = "Semana";
     /** Integrar el sensor/controlador llamando este método con cada lectura nueva. */
     public void updateSensorData(float newTemp,float newHum,boolean powerAvailable) {
         if(data!=null)data.demo=true;
-        boolean lowT=temp<tMin,lowH=hum<hMin,off=!power; temp=newTemp;hum=newHum;power=powerAvailable;
-        if(!lowT&&temp<tMin)raise(Kind.TEMP,"Temperatura baja",temp+" °C",RED);
-        if(!lowH&&hum<hMin)raise(Kind.HUMIDITY,"Humedad baja",hum+" %",BLUE);
+        boolean off=!power; temp=newTemp;hum=newHum;power=powerAvailable;
+        evaluateSensorAlerts();
         if(!off&&!power)raise(Kind.POWER,"Corte de energía","El controlador perdió alimentación.",0xFFDA9A25);
         render();
     }
+    void evaluateSensorAlerts(){
+        boolean nowTempOut=temp<TEMP_MIN||temp>TEMP_MAX;
+        boolean nowHumidityOut=hum<hMin||hum>hMax;
+        if(nowTempOut&&!tempOutOfRange){
+            raise(Kind.TEMP,"Temperatura fuera del rango",String.format(Locale.US,"%.1f °C; permitido %.1f–%.1f °C",temp,TEMP_MIN,TEMP_MAX),RED);
+        }
+        if(nowHumidityOut&&!humidityOutOfRange){
+            raise(Kind.HUMIDITY,"Humedad fuera del rango",String.format(Locale.US,"%.0f %%; permitido %.0f–%.0f %%",hum,hMin,hMax),BLUE);
+        }
+        if(!nowTempOut)tempOutOfRange=false;else tempOutOfRange=true;
+        if(!nowHumidityOut)humidityOutOfRange=false;else humidityOutOfRange=true;
+    }
+    void onRemoteReading(){if(reading()&&cycle())evaluateSensorAlerts();}
     @Override protected void onResume(){super.onResume();if(data!=null)data.start();}
     @Override protected void onStop(){if(data!=null)data.stop();super.onStop();}
     @Override protected void onDestroy(){if(data!=null)data.close();super.onDestroy();}

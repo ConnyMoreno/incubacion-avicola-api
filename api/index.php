@@ -120,6 +120,7 @@ try {
         'estado' => 'GET',
         'historial' => 'GET',
         'guardar_configuracion' => 'POST',
+        'reiniciar_incubacion' => 'POST',
         'registrar_lectura' => 'POST'
     ];
 
@@ -485,6 +486,48 @@ try {
         $apiPhase = 'guardar_configuracion: confirmar transaccion';
         $db->commit();
         respond(['ok' => true, 'mensaje' => 'Configuración guardada en PostgreSQL.']);
+    }
+
+    // ======================================
+    // ACCIÓN: INICIAR UNA NUEVA INCUBACIÓN
+    // ======================================
+
+    if ($action === 'reiniciar_incubacion') {
+        $tz = new DateTimeZone($cfg['timezone'] ?? 'America/Guayaquil');
+        $today = (new DateTimeImmutable('today', $tz))->format('Y-m-d');
+        $apiPhase = 'reiniciar_incubacion: iniciar transaccion';
+        $db->beginTransaction();
+        $apiPhase = 'reiniciar_incubacion: bloquear incubadora';
+        query($db, 'SELECT pg_advisory_xact_lock(CAST(? AS bigint))', [$id]);
+
+        $apiPhase = 'reiniciar_incubacion: cerrar ciclo actual';
+        $cycle = currentCycle($db, $id);
+        if ($cycle) {
+            query($db,
+                "UPDATE public.historial_incubaciones
+                 SET estado = 'finalizado'
+                 WHERE id_incubacion = ?",
+                [$cycle['id_incubacion']]
+            );
+        }
+
+        $apiPhase = 'reiniciar_incubacion: crear ciclo nuevo';
+        $newCycle = query($db,
+            "INSERT INTO public.historial_incubaciones
+                (id_incubadora, fecha_inicio, estado)
+             VALUES (?, ?, 'en_proceso')
+             RETURNING id_incubacion",
+            [$id, $today]
+        )->fetchColumn();
+
+        $apiPhase = 'reiniciar_incubacion: confirmar transaccion';
+        $db->commit();
+        respond([
+            'ok' => true,
+            'mensaje' => 'Nueva incubación iniciada desde el día 1.',
+            'id_incubacion' => (int)$newCycle,
+            'fecha_inicio' => $today
+        ], 201);
     }
 
     // ======================================
