@@ -25,6 +25,6 @@ Para conectar la app, copia `app/src/main/assets/api-config.json.example` como `
 
 ## Actualizar las etapas en Neon
 
-Para fijar los cinco intervalos de días 1–21 y la banda de temperatura 36,2–38,2 °C, ejecuta `database/neon_etapas_1_21.sql` desde Neon Console. El script actualiza los intervalos existentes, inserta los que falten y activa `alertas_activas` y `notificacion_app` para la incubadora 1.
+Para configurar los siete intervalos consecutivos de días 1–21 y la banda de temperatura 36,2–38,2 °C, ejecuta `database/neon_etapas_1_21.sql` desde Neon Console. El script ajusta las filas existentes, inserta las etapas faltantes y activa `alertas_activas` y `notificacion_app` para la incubadora 1. La pantalla de etapas de Android muestra el calendario y la humedad que entrega la API.
 
 La aplicación consulta el estado de la API cada 30 segundos mientras está abierta. Si la lectura sale de 36,2–38,2 °C, presenta una notificación del teléfono y un aviso dentro de la app cuando esos permisos y controles están habilitados. El botón **Reiniciar incubación** cierra el ciclo activo y crea otro desde el día 1.

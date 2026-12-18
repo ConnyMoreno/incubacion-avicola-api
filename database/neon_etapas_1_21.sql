@@ -1,42 +1,52 @@
--- Ejecutar una sola vez en Neon Console (PostgreSQL).
--- Actualiza los intervalos que ya existen e inserta los que falten.
+-- Normaliza las etapas existentes en Neon a rangos consecutivos de los días 1–21.
+-- Usa las filas 3 y 4 del esquema existente y agrega las tres filas intermedias
+-- que faltan. No elimina datos de la tabla.
 BEGIN;
 
-WITH etapas(descripcion, dia_inicio, dia_fin, temperatura_min, temperatura_max,
-            humedad_min, humedad_max) AS (
-    VALUES
-        ('Desarrollo inicial', 1, 6, 36.2, 38.2, 55, 60),
-        ('Desarrollo embrionario', 7, 12, 36.2, 38.2, 50, 60),
-        ('Desarrollo avanzado', 13, 17, 36.2, 38.2, 50, 60),
-        ('Preparación para el nacimiento', 18, 19, 36.2, 38.2, 80, 85),
-        ('Eclosión', 20, 21, 36.2, 38.2, 80, 85)
-)
-UPDATE public.parametros_por_dia AS p
-SET descripcion = e.descripcion,
-    temperatura_min = e.temperatura_min,
-    temperatura_max = e.temperatura_max,
-    humedad_min = e.humedad_min,
-    humedad_max = e.humedad_max
-FROM etapas AS e
-WHERE p.dia_inicio = e.dia_inicio AND p.dia_fin = e.dia_fin;
+-- Reubica primero las filas heredadas para evitar duplicados de intervalos.
+UPDATE public.parametros_por_dia
+SET dia_inicio = 16, dia_fin = 17
+WHERE id_parametro = 3;
+
+UPDATE public.parametros_por_dia
+SET dia_inicio = 21, dia_fin = 21
+WHERE id_parametro = 4;
 
 INSERT INTO public.parametros_por_dia
     (descripcion, dia_inicio, dia_fin, temperatura_min, temperatura_max,
      humedad_min, humedad_max)
-SELECT e.descripcion, e.dia_inicio, e.dia_fin, e.temperatura_min,
-       e.temperatura_max, e.humedad_min, e.humedad_max
+SELECT etapa.descripcion, etapa.dia_inicio, etapa.dia_fin,
+       36.2, 38.2, etapa.humedad_min, etapa.humedad_max
 FROM (VALUES
-    ('Desarrollo inicial', 1, 6, 36.2, 38.2, 55, 60),
-    ('Desarrollo embrionario', 7, 12, 36.2, 38.2, 50, 60),
-    ('Desarrollo avanzado', 13, 17, 36.2, 38.2, 50, 60),
-    ('Preparación para el nacimiento', 18, 19, 36.2, 38.2, 80, 85),
-    ('Eclosión', 20, 21, 36.2, 38.2, 80, 85)
-) AS e(descripcion, dia_inicio, dia_fin, temperatura_min, temperatura_max,
-       humedad_min, humedad_max)
+    ('Desarrollo avanzado (días 13 al 15)', 13, 15, 50, 60),
+    ('Preparación para el nacimiento (días 18 al 19)', 18, 19, 80, 85),
+    ('Eclosión inicial (día 20)', 20, 20, 80, 85)
+) AS etapa(descripcion, dia_inicio, dia_fin, humedad_min, humedad_max)
 WHERE NOT EXISTS (
-    SELECT 1 FROM public.parametros_por_dia AS p
-    WHERE p.dia_inicio = e.dia_inicio AND p.dia_fin = e.dia_fin
+    SELECT 1 FROM public.parametros_por_dia AS actual
+    WHERE actual.dia_inicio = etapa.dia_inicio
+      AND actual.dia_fin = etapa.dia_fin
 );
+
+WITH etapas(descripcion, dia_inicio, dia_fin, humedad_min, humedad_max) AS (
+    VALUES
+        ('Desarrollo inicial (días 1 al 6)', 1, 6, 55, 60),
+        ('Desarrollo embrionario (días 7 al 12)', 7, 12, 50, 60),
+        ('Desarrollo avanzado (días 13 al 15)', 13, 15, 50, 60),
+        ('Desarrollo final (días 16 al 17)', 16, 17, 50, 60),
+        ('Preparación para el nacimiento (días 18 al 19)', 18, 19, 80, 85),
+        ('Eclosión inicial (día 20)', 20, 20, 80, 85),
+        ('Eclosión final (día 21)', 21, 21, 80, 85)
+)
+UPDATE public.parametros_por_dia AS actual
+SET descripcion = etapa.descripcion,
+    temperatura_min = 36.2,
+    temperatura_max = 38.2,
+    humedad_min = etapa.humedad_min,
+    humedad_max = etapa.humedad_max
+FROM etapas AS etapa
+WHERE actual.dia_inicio = etapa.dia_inicio
+  AND actual.dia_fin = etapa.dia_fin;
 
 UPDATE public.configuracion_alertas
 SET alertas_activas = TRUE,
@@ -52,3 +62,13 @@ WHERE NOT EXISTS (
 );
 
 COMMIT;
+
+-- Verifica que los siete intervalos cubran el día 1 al 21 sin cruces.
+SELECT id_parametro, dia_inicio, dia_fin, temperatura_min, temperatura_max,
+       humedad_min, humedad_max, descripcion
+FROM public.parametros_por_dia
+ORDER BY dia_inicio;
+
+SELECT id_incubadora, alertas_activas, notificacion_app, alerta_sonora
+FROM public.configuracion_alertas
+WHERE id_incubadora = 1;
