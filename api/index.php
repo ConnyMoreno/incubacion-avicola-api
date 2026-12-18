@@ -258,6 +258,32 @@ try {
                     temperatura_min,temperatura_max,humedad_min AS humedad_minima,humedad_max AS humedad_maxima
              FROM public.parametros_por_dia ORDER BY dia_inicio'
         )->fetchAll();
+        // Clasifica cada lectura por el día de su ciclo y agrega métricas por etapa.
+        foreach ($stages as &$stageRow) {
+            $stageStats = query(
+                $db,
+                "SELECT COUNT(*) AS cantidad_lecturas,
+                        ROUND(AVG(l.temperatura)::numeric, 2) AS temperatura_promedio,
+                        ROUND(AVG(l.humedad)::numeric, 2) AS humedad_promedio
+                 FROM public.lecturas l
+                 WHERE l.id_incubacion = ?
+                   AND ((l.fecha_hora AT TIME ZONE ?)::date - CAST(? AS date) + 1)
+                       BETWEEN ? AND ?",
+                [
+                    $cycle['id_incubacion'] ?? 0,
+                    $cfg['timezone'] ?? 'America/Guayaquil',
+                    $cycle['fecha_inicio'] ?? '1900-01-01',
+                    $stageRow['dia_inicio'],
+                    $stageRow['dia_fin']
+                ]
+            )->fetch();
+            $stageRow['cantidad_lecturas'] = (int)($stageStats['cantidad_lecturas'] ?? 0);
+            $stageRow['temperatura_promedio'] = $stageStats['temperatura_promedio'] !== null
+                ? (float)$stageStats['temperatura_promedio'] : null;
+            $stageRow['humedad_promedio'] = $stageStats['humedad_promedio'] !== null
+                ? (float)$stageStats['humedad_promedio'] : null;
+        }
+        unset($stageRow);
         if ($day !== null) {
             foreach ($stages as $candidate) {
                 if ($day >= (int)$candidate['dia_inicio'] && $day <= (int)$candidate['dia_fin']) {
