@@ -663,6 +663,9 @@ try {
         'ok' => false,
         'error' => 'Error interno al procesar la solicitud en PostgreSQL.',
         'codigo_error' => $sqlState,
-        'fase_error' => str_starts_with($apiPhase, 'guardar_configuracion:') ? $apiPhase : null,
+        'fase_error' => (
+            str_starts_with($apiPhase, 'guardar_configuracion:') ||
+            str_starts_with($apiPhase, 'reiniciar_incubacion:')
+        ) ? $apiPhase : null,
     ], 500);
 }
