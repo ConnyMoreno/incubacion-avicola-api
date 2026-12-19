@@ -524,13 +524,9 @@ try {
         $apiPhase = 'reiniciar_incubacion: iniciar transaccion';
         $db->beginTransaction();
         $apiPhase = 'reiniciar_incubacion: bloquear incubadora';
-        // Lock the incubator row so concurrent resets/configuration writes serialize
-        // on the same database record, using the regular PostgreSQL row-lock path.
-        query(
-            $db,
-            'SELECT id_incubadora FROM public.incubadoras WHERE id_incubadora = ? FOR UPDATE',
-            [$id]
-        )->fetch();
+        // Serialize resets for this incubator without requiring UPDATE privileges
+        // on the incubadoras table. Transaction-scoped locks are safe with Neon pooling.
+        query($db, 'SELECT pg_advisory_xact_lock(CAST(? AS bigint))', [$id]);
 
         $apiPhase = 'reiniciar_incubacion: buscar ciclo actual';
         $cycle = currentCycle($db, $id);
