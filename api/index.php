@@ -67,7 +67,6 @@ function currentCycle(PDO $db, int $id): ?array {
         "SELECT *
          FROM public.historial_incubaciones
          WHERE id_incubadora = ?
-           AND estado = 'en_proceso'
          ORDER BY id_incubacion DESC
          LIMIT 1",
         [$id]
