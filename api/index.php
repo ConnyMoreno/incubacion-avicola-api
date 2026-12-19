@@ -526,9 +526,10 @@ try {
         $apiPhase = 'reiniciar_incubacion: bloquear incubadora';
         query($db, 'SELECT pg_advisory_xact_lock(CAST(? AS bigint))', [$id]);
 
-        $apiPhase = 'reiniciar_incubacion: cerrar ciclo actual';
+        $apiPhase = 'reiniciar_incubacion: buscar ciclo actual';
         $cycle = currentCycle($db, $id);
         if ($cycle) {
+            $apiPhase = 'reiniciar_incubacion: actualizar ciclo actual';
             query($db,
                 "UPDATE public.historial_incubaciones
                  SET estado = 'finalizado'
@@ -663,6 +664,9 @@ try {
         'ok' => false,
         'error' => 'Error interno al procesar la solicitud en PostgreSQL.',
         'codigo_error' => $sqlState,
-        'fase_error' => str_starts_with($apiPhase, 'guardar_configuracion:') ? $apiPhase : null,
+        'fase_error' => (
+            str_starts_with($apiPhase, 'guardar_configuracion:') ||
+            str_starts_with($apiPhase, 'reiniciar_incubacion:')
+        ) ? $apiPhase : null,
     ], 500);
 }
