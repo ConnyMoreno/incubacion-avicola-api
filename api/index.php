@@ -61,20 +61,30 @@ function query(
 // INCUBACIÓN ACTIVA
 // ==========================================
 
-function currentCycle(PDO $db, int $id): ?array {
-    $row = query(
-        $db,
-        "SELECT *
-         FROM public.historial_incubaciones
-         WHERE id_incubadora = ?
-         ORDER BY id_incubacion DESC
-         LIMIT 1",
-        [$id]
-    )->fetch();
+function currentCycle(PDO $db, int $id, ?int $cycleId = null): ?array {
+    if ($cycleId !== null) {
+        $row = query(
+            $db,
+            "SELECT *
+             FROM public.historial_incubaciones
+             WHERE id_incubadora = ? AND id_incubacion = ?
+             LIMIT 1",
+            [$id, $cycleId]
+        )->fetch();
+    } else {
+        $row = query(
+            $db,
+            "SELECT *
+             FROM public.historial_incubaciones
+             WHERE id_incubadora = ?
+             ORDER BY id_incubacion DESC
+             LIMIT 1",
+            [$id]
+        )->fetch();
+    }
 
     return $row ?: null;
 }
-
 // ==========================================
 // SENSOR ACTIVO
 // ==========================================
@@ -197,7 +207,8 @@ try {
     // ======================================
 
     if ($action === 'estado') {
-        $cycle = currentCycle($db, $id);
+        $requestedCycleId = isset($_GET['id_incubacion']) ? integer($_GET['id_incubacion']) : null;
+        $cycle = currentCycle($db, $id, $requestedCycleId);
         $sensor = currentSensor($db, $id);
 
         $lastReading = query(
@@ -581,7 +592,8 @@ try {
         } else {
             $sensor = currentSensor($db, $id);
         }
-        $cycle = currentCycle($db, $id);
+        $requestedCycleId = isset($data['id_incubacion']) ? integer($data['id_incubacion']) : null;
+        $cycle = currentCycle($db, $id, $requestedCycleId);
 
         if (!$sensor) {
             fail(
