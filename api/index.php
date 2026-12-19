@@ -523,18 +523,8 @@ try {
         $today = (new DateTimeImmutable('today', $tz))->format('Y-m-d');
         $apiPhase = 'reiniciar_incubacion: iniciar transaccion';
         $db->beginTransaction();
-        $apiPhase = 'reiniciar_incubacion: buscar ciclo actual';
-        $cycle = currentCycle($db, $id);
-        if ($cycle) {
-            $apiPhase = 'reiniciar_incubacion: actualizar ciclo actual';
-            query($db,
-                "UPDATE public.historial_incubaciones
-                 SET estado = 'finalizado'
-                 WHERE id_incubacion = ?",
-                [$cycle['id_incubacion']]
-            );
-        }
-
+        // The newest en_proceso row is the active cycle. Creating a fresh row
+        // resets incubation without requiring UPDATE access to prior cycles.
         $apiPhase = 'reiniciar_incubacion: crear ciclo nuevo';
         $newCycle = query($db,
             "INSERT INTO public.historial_incubaciones
