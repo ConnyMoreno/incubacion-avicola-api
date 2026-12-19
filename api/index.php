@@ -524,11 +524,18 @@ try {
         $apiPhase = 'reiniciar_incubacion: iniciar transaccion';
         $db->beginTransaction();
         $apiPhase = 'reiniciar_incubacion: bloquear incubadora';
-        query($db, 'SELECT pg_advisory_xact_lock(CAST(? AS bigint))', [$id]);
+        // Lock the incubator row so concurrent resets/configuration writes serialize
+        // on the same database record, using the regular PostgreSQL row-lock path.
+        query(
+            $db,
+            'SELECT id_incubadora FROM public.incubadoras WHERE id_incubadora = ? FOR UPDATE',
+            [$id]
+        )->fetch();
 
-        $apiPhase = 'reiniciar_incubacion: cerrar ciclo actual';
+        $apiPhase = 'reiniciar_incubacion: buscar ciclo actual';
         $cycle = currentCycle($db, $id);
         if ($cycle) {
+            $apiPhase = 'reiniciar_incubacion: actualizar ciclo actual';
             query($db,
                 "UPDATE public.historial_incubaciones
                  SET estado = 'finalizado'
